@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SnapBooth Gallery — Hasil Foto Masuk</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                        mono: ['Space Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-[#f5f4f0] text-[#141413] min-h-screen flex flex-col font-sans">
+    <!-- Toast -->
+    <div id="toast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 hidden">
+        <div class="bg-zinc-900 text-white px-4 py-2.5 rounded-full shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2">
+            <span id="toastIcon">✨</span>
+            <span id="toastMsg">Notifikasi</span>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="sticky top-0 z-30 border-b border-[#e5e4de] bg-[#f5f4f0]/90 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-[#141413] text-white flex items-center justify-center font-display font-bold text-sm">
+                    SB
+                </div>
+                <div>
+                    <h1 class="font-display font-bold text-base sm:text-lg leading-tight">SnapBooth Gallery</h1>
+                    <p class="text-[11px] text-[#6b6a65]">Dashboard penerima hasil foto otomatis dari web booth</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <span id="connBadge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <span>Belum Terhubung</span>
+                </span>
+                <button id="refreshBtn" class="px-3.5 py-2 rounded-xl bg-[#141413] hover:bg-zinc-800 text-white text-xs font-semibold transition active:scale-95">
+                    Refresh
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
+        <!-- Config Panel -->
+        <section class="bg-white border border-[#e5e4de] rounded-2xl p-5 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h2 class="font-display font-semibold text-sm">Koneksi Endpoint Penerima (Apps Script / Backend)</h2>
+                <div class="flex items-center gap-2">
+                    <label class="inline-flex items-center gap-1.5 text-xs text-[#6b6a65] cursor-pointer">
+                        <input id="autoPollToggle" type="checkbox" class="accent-[#141413] rounded">
+                        <span>Auto-refresh (15s)</span>
+                    </label>
+                    <button id="clearLocalBtn" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition">
+                        Hapus Cache Lokal
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                <div class="md:col-span-6">
+                    <label for="endpointInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6b6a65] mb-1">Endpoint GET/POST URL</label>
+                    <input id="endpointInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e4de] focus:border-[#141413] focus:outline-none text-sm">
+                </div>
+                <div class="md:col-span-4">
+                    <label for="apiKeyInput" class="block text-[11px] font-semibold uppercase tracking-wider text-[#6b6a65] mb-1">API Key / Token</label>
+                    <input id="apiKeyInput" type="password" placeholder="Token rahasia" class="w-full px-3.5 py-2.5 rounded-xl border border-[#e5e4de] focus:border-[#141413] focus:outline-none text-sm">
+                </div>
+                <div class="md:col-span-2 flex items-end">
+                    <button id="saveCfgBtn" class="w-full py-2.5 px-4 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold transition active:scale-95">
+                        Simpan
+                    </button>
+                </div>
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6b6a65]">
+                <span>Mendukung <strong>BroadcastChannel</strong> (tab sama/browser sama) &amp; <strong>Endpoint GET</strong> (lintas perangkat).</span>
+                <span id="lastSyncText" class="font-mono text-[11px]">Belum pernah sinkron</span>
+            </div>
+        </section>
+
+        <!-- Stats & Filter -->
+        <section class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <span class="px-3.5 py-1.5 rounded-xl bg-white border border-[#e5e4de] text-xs font-semibold">
+                    Total Strip: <span id="totalCount" class="font-mono">0</span>
+                </span>
+                <input id="searchInput" type="search" placeholder="Cari caption / layout / theme..." class="px-3.5 py-1.5 rounded-xl bg-white border border-[#e5e4de] focus:border-[#141413] focus:outline-none text-xs w-56 sm:w-64">
+            </div>
+            <button id="exportJsonBtn" class="px-3.5 py-1.5 rounded-xl bg-white border border-[#e5e4de] hover:border-zinc-400 text-xs font-semibold transition">
+                Export Metadata JSON
+            </button>
+        </section>
+
+        <!-- Gallery Grid -->
+        <section id="galleryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5"></section>
+
+        <div id="emptyState" class="hidden bg-white border border-[#e5e4de] rounded-2xl p-10 text-center">
+            <div class="text-3xl mb-2">🖼️</div>
+            <h3 class="font-display font-bold text-base mb-1">Belum ada hasil foto masuk</h3>
+            <p class="text-xs text-[#6b6a65] max-w-md mx-auto">
+                Selesaikan sesi foto di web SnapBooth yang sudah dihubungkan ke endpoint atau BroadcastChannel yang sama.
+            </p>
+        </div>
+    </main>
+
+    <!-- Lightbox Modal -->
+    <div id="lightbox" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl">
+            <div class="px-5 py-3.5 border-b border-[#e5e4de] flex items-center justify-between">
+                <div>
+                    <h3 id="lbTitle" class="font-display font-bold text-sm">Detail Strip</h3>
+                    <p id="lbMeta" class="text-[11px] text-[#6b6a65] font-mono"></p>
+                </div>
+                <button id="lbClose" class="px-3 py-1.5 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold">Tutup</button>
+            </div>
+            <div class="p-5 bg-zinc-100 flex items-center justify-center max-h-[70vh] overflow-auto">
+                <img id="lbImg" src="" alt="Preview" class="max-h-[62vh] w-auto rounded-lg shadow-md">
+            </div>
+            <div class="px-5 py-3.5 border-t border-[#e5e4de] flex items-center justify-end gap-2.5">
+                <a id="lbDownload" download="SnapBooth-Strip.png" class="px-4 py-2 rounded-xl bg-[#141413] text-white text-xs font-semibold hover:bg-zinc-800 transition">
+                    Unduh PNG
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <footer class="py-5 text-center text-xs text-[#6b6a65] border-t border-[#e5e4de] mt-6">
+        <span class="text-[#141413] font-medium">SnapBooth Gallery</span> — Web penerima hasil foto terpisah.
+    </footer>
+
+    <script>
+        const STORAGE_KEY_CFG = 'snapbooth_gallery_cfg_v1';
+        const STORAGE_KEY_ITEMS = 'snapbooth_gallery_items_v1';
+        const CHANNEL_NAME = 'snapbooth_web_sync_v1';
+
+        const state = {
+            endpoint: '',
+            apiKey: '',
+            autoPoll: false,
+            items: [],
+            query: '',
+            pollTimer: null
+        };
+
+        const els = {
+            endpointInput: document.getElementById('endpointInput'),
+            apiKeyInput: document.getElementById('apiKeyInput'),
+            saveCfgBtn: document.getElementById('saveCfgBtn'),
+            refreshBtn: document.getElementById('refreshBtn'),
+            autoPollToggle: document.getElementById('autoPollToggle'),
+            clearLocalBtn: document.getElementById('clearLocalBtn'),
+            connBadge: document.getElementById('connBadge'),
+            lastSyncText: document.getElementById('lastSyncText'),
+            totalCount: document.getElementById('totalCount'),
+            searchInput: document.getElementById('searchInput'),
+            exportJsonBtn: document.getElementById('exportJsonBtn'),
+            galleryGrid: document.getElementById('galleryGrid'),
+            emptyState: document.getElementById('emptyState'),
+            lightbox: document.getElementById('lightbox'),
+            lbTitle: document.getElementById('lbTitle'),
+            lbMeta: document.getElementById('lbMeta'),
+            lbImg: document.getElementById('lbImg'),
+            lbDownload: document.getElementById('lbDownload'),
+            lbClose: document.getElementById('lbClose'),
+            toast: document.getElementById('toast'),
+            toastIcon: document.getElementById('toastIcon'),
+            toastMsg: document.getElementById('toastMsg')
+        };
+
+        let toastTimer;
+        function showToast(msg, icon = '✨') {
+            els.toastIcon.textContent = icon;
+            els.toastMsg.textContent = msg;
+            els.toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 2600);
+        }
+
+        function loadConfigAndItems() {
+            try {
+                const cfg = JSON.parse(localStorage.getItem(STORAGE_KEY_CFG) || '{}');
+                state.endpoint = cfg.endpoint || '';
+                state.apiKey = cfg.apiKey || '';
+                state.autoPoll = Boolean(cfg.autoPoll);
+                els.endpointInput.value = state.endpoint;
+                els.apiKeyInput.value = state.apiKey;
+                els.autoPollToggle.checked = state.autoPoll;
+            } catch (_) {}
+
+            try {
+                const items = JSON.parse(localStorage.getItem(STORAGE_KEY_ITEMS) || '[]');
+                if (Array.isArray(items)) state.items = items;
+            } catch (_) {}
+
+            updateBadge();
+            renderGallery();
+            setupPolling();
+        }
+
+        function saveConfig() {
+            state.endpoint = els.endpointInput.value.trim();
+            state.apiKey = els.apiKeyInput.value.trim();
+            state.autoPoll = els.autoPollToggle.checked;
+            localStorage.setItem(STORAGE_KEY_CFG, JSON.stringify({
+                endpoint: state.endpoint,
+                apiKey: state.apiKey,
+                autoPoll: state.autoPoll
+            }));
+            updateBadge();
+            setupPolling();
+            showToast('Konfigurasi disimpan.', '✅');
+            if (state.endpoint) fetchRemoteItems();
+        }
+
+        function updateBadge() {
+            const connected = Boolean(state.endpoint);
+            els.connBadge.className = connected
+                ? 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200';
+            els.connBadge.innerHTML = `<span class="w-2 h-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-amber-500'}"></span><span>${connected ? 'Endpoint Aktif' : 'Belum Terhubung'}</span>`;
+        }
+
+        function persistItems() {
+            try {
+                localStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(state.items.slice(0, 60)));
+            } catch (_) {}
+        }
+
+        function upsertItem(raw) {
+            if (!raw || !raw.stripPngBase64) return false;
+            const id = raw.id || `${raw.createdAt || ''}_${raw.layout || ''}_${raw.stripPngBase64.length}_${raw.stripPngBase64.slice(-18)}`;
+            if (state.items.some(it => it.id === id)) return false;
+
+            state.items.unshift({
+                id,
+                createdAt: raw.createdAt || new Date().toISOString(),
+                layout: raw.layout || '-',
+                theme: raw.theme || '-',
+                filter: raw.filter || '-',
+                caption: raw.caption || 'SnapBooth Moments',
+                trigger: raw.trigger || 'sync',
+                stripPngBase64: raw.stripPngBase64
+            });
+            persistItems();
+            return true;
+        }
+
+        async function fetchRemoteItems() {
+            if (!state.endpoint) {
+                renderGallery();
+                return;
+            }
+            try {
+                const url = new URL(state.endpoint);
+                url.searchParams.set('action', 'list');
+                if (state.apiKey) url.searchParams.set('apiKey', state.apiKey);
+
+                const res = await fetch(url.toString(), { method: 'GET' });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                const list = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
+
+                let added = 0;
+                for (const item of list) {
+                    if (upsertItem(item)) added++;
+                }
+                els.lastSyncText.textContent = `Sinkron: ${new Date().toLocaleTimeString('id-ID')}`;
+                renderGallery();
+                if (added > 0) showToast(`${added} hasil foto baru masuk!`, '📸');
+            } catch (err) {
+                console.warn('Fetch remote items gagal:', err);
+                els.lastSyncText.textContent = 'Gagal ambil data remote (cek CORS/endpoint)';
+            }
+        }
+
+        function setupPolling() {
+            if (state.pollTimer) clearInterval(state.pollTimer);
+            if (state.autoPoll && state.endpoint) {
+                state.pollTimer = setInterval(fetchRemoteItems, 15000);
+            }
+        }
+
+        function renderGallery() {
+            const q = state.query.trim().toLowerCase();
+            const filtered = state.items.filter(it => {
+                if (!q) return true;
+                return [it.caption, it.layout, it.theme, it.filter, it.trigger]
+                    .some(v => String(v || '').toLowerCase().includes(q));
+            });
+
+            els.totalCount.textContent = String(filtered.length);
+            els.emptyState.classList.toggle('hidden', filtered.length > 0);
+
+            els.galleryGrid.innerHTML = filtered.map(it => {
+                const dt = new Date(it.createdAt);
+                const timeLabel = isNaN(dt.getTime()) ? it.createdAt : dt.toLocaleString('id-ID');
+                return `
+                    <article class="bg-white border border-[#e5e4de] rounded-2xl overflow-hidden shadow-sm flex flex-col">
+                        <button type="button" data-id="${it.id}" class="lb-trigger bg-zinc-100 p-3 flex items-center justify-center aspect-[3/4] overflow-hidden">
+                            <img src="${it.stripPngBase64}" alt="${it.caption}" class="max-h-full w-auto rounded-md shadow-sm object-contain">
+                        </button>
+                        <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+                            <div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <h3 class="font-display font-bold text-sm truncate">${escapeHtml(it.caption)}</h3>
+                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-100 border border-[#e5e4de]">${escapeHtml(it.layout)}</span>
+                                </div>
+                                <p class="text-[11px] text-[#6b6a65] mt-1">${escapeHtml(it.theme)} • ${escapeHtml(it.filter)}</p>
+                                <p class="text-[10px] font-mono text-[#6b6a65] mt-0.5">${escapeHtml(timeLabel)}</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <a href="${it.stripPngBase64}" download="SnapBooth-${it.id.slice(-8)}.png" class="flex-1 text-center py-2 px-3 rounded-xl bg-[#141413] hover:bg-zinc-800 text-white text-xs font-semibold transition">
+                                    Unduh
+                                </a>
+                                <button type="button" data-del="${it.id}" class="px-3 py-2 rounded-xl border border-[#e5e4de] hover:bg-red-50 hover:text-red-600 text-xs font-medium transition">
+                                    Hapus
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        // BroadcastChannel listener for instant same-browser tab sync
+        if ('BroadcastChannel' in window) {
+            const bc = new BroadcastChannel(CHANNEL_NAME);
+            bc.onmessage = (ev) => {
+                const msg = ev.data;
+                if (msg && msg.type === 'SNAPBOOTH_STRIP' && upsertItem(msg.payload)) {
+                    els.lastSyncText.textContent = `Live Tab: ${new Date().toLocaleTimeString('id-ID')}`;
+                    renderGallery();
+                    showToast('Hasil foto baru masuk dari web booth!', '⚡');
+                }
+            };
+        }
+
+        // Events
+        els.saveCfgBtn.addEventListener('click', saveConfig);
+        els.refreshBtn.addEventListener('click', fetchRemoteItems);
+        els.autoPollToggle.addEventListener('change', saveConfig);
+
+        els.clearLocalBtn.addEventListener('click', () => {
+            state.items = [];
+            persistItems();
+            renderGallery();
+            showToast('Cache lokal dihapus.', '🗑️');
+        });
+
+        els.searchInput.addEventListener('input', (e) => {
+            state.query = e.target.value;
+            renderGallery();
+        });
+
+        els.exportJsonBtn.addEventListener('click', () => {
+            const meta = state.items.map(({ stripPngBase64, ...rest }) => rest);
+            const blob = new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `snapbooth-gallery-${Date.now()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        });
+
+        els.galleryGrid.addEventListener('click', (e) => {
+            const trig = e.target.closest('.lb-trigger');
+            if (trig) {
+                const it = state.items.find(x => x.id === trig.dataset.id);
+                if (!it) return;
+                els.lbTitle.textContent = it.caption;
+                els.lbMeta.textContent = `${it.layout} • ${it.theme} • ${it.filter} • ${it.createdAt}`;
+                els.lbImg.src = it.stripPngBase64;
+                els.lbDownload.href = it.stripPngBase64;
+                els.lbDownload.download = `SnapBooth-${it.id.slice(-8)}.png`;
+                els.lightbox.classList.remove('hidden');
+                return;
+            }
+            const del = e.target.closest('[data-del]');
+            if (del) {
+                state.items = state.items.filter(x => x.id !== del.dataset.del);
+                persistItems();
+                renderGallery();
+            }
+        });
+
+        els.lbClose.addEventListener('click', () => els.lightbox.classList.add('hidden'));
+        els.lightbox.addEventListener('click', (e) => {
+            if (e.target === els.lightbox) els.lightbox.classList.add('hidden');
+        });
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadConfigAndItems();
+            if (state.endpoint) fetchRemoteItems();
+        });
+    </script>
+</body>
+</html>
